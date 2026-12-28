@@ -1,0 +1,92 @@
+name: Build & Release macOS + Windows ($0)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            script: build:mac
+            artifact_name: GhostPrompter-macOS
+          - os: windows-latest
+            script: build:win
+            artifact_name: GhostPrompter-Windows
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build unsigned $0 installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run ${{ matrix.script }}
+
+      - name: Upload built installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: GhostPrompter-macOS
+          path: release-assets
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: GhostPrompter-Windows
+          path: release-assets
+
+      - name: Publish GitHub Release with direct downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          ls -lh release-assets/
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "GhostPrompter $TAG" \
+              --notes "Free ($0), capture-invisible floating teleprompter for macOS (Apple Silicon & Intel) and Windows.
+
+          ### First-Launch Note (Unsigned $0 Build)
+          - **macOS:** Right-click \`GhostPrompter.app\` -> **Open** -> **Open** (or run \`xattr -cr /Applications/GhostPrompter.app\` once).
+          - **Windows:** Click **More info** -> **Run anyway** if Windows SmartScreen prompts."
+          fi

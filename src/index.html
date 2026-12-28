@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';"
+  />
+  <title>GhostPrompter</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-mode="prompt" data-docked="false">
+  <!-- Slender iOS-style edge peek chevron tab (toggles Hide <-> Unhide) -->
+  <div
+    id="edge-tab"
+    class="edge-tab"
+    role="button"
+    tabindex="0"
+    aria-label="Reveal teleprompter"
+    title="Click or pull inward to unhide • Drag along edge to reposition"
+    hidden
+  >
+    <div class="edge-tab-pill">
+      <svg id="edge-chevron-svg" class="edge-chevron" viewBox="0 0 10 26" aria-hidden="true">
+        <path d="M3.2 5.5 L6.8 13 L3.2 20.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
+  </div>
+
+  <!-- Expanded floating teleprompter window (100% clear, no top/bottom bands) -->
+  <div id="prompter-shell" class="prompter-shell">
+    <!-- 8-direction resize handles (every edge + every corner) -->
+    <div class="resize-handle resize-n" data-resize="n" aria-hidden="true"></div>
+    <div class="resize-handle resize-s" data-resize="s" aria-hidden="true"></div>
+    <div class="resize-handle resize-e" data-resize="e" aria-hidden="true"></div>
+    <div class="resize-handle resize-w" data-resize="w" aria-hidden="true"></div>
+    <div class="resize-handle resize-nw" data-resize="nw" aria-hidden="true"></div>
+    <div class="resize-handle resize-ne" data-resize="ne" aria-hidden="true"></div>
+    <div class="resize-handle resize-sw" data-resize="sw" aria-hidden="true"></div>
+    <div class="resize-handle resize-se" data-resize="se" aria-hidden="true"></div>
+
+    <!-- Edge-dock preview overlay when dragging toward a screen edge -->
+    <div id="dock-preview" class="dock-preview" hidden>
+      <span id="dock-preview-label">Release to tuck behind screen edge</span>
+    </div>
+
+    <!-- Invisible transparent top drag strip (no visual band) + single corner gear icon -->
+    <div id="drag-strip" class="drag-strip" title="Drag to move • Pull past any screen edge to hide">
+      <span id="clickthrough-badge" class="floating-badge" hidden>Pass (⌘⇧G)</span>
+      <button
+        id="gear-btn"
+        type="button"
+        class="gear-btn stealth-on"
+        aria-expanded="false"
+        aria-controls="control-panel"
+        aria-label="Open teleprompter controls"
+        title="Controls &amp; Settings (Green dot = Hidden from screen share)"
+      >
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <span id="gear-stealth-dot" class="gear-dot" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <!-- Single Unified Floating Control Drawer (toggled by the gear icon) -->
+    <aside id="control-panel" class="control-panel" hidden aria-label="Teleprompter controls">
+      <!-- Row 1: Playback, Slide Stepper, Edit & Close -->
+      <div class="panel-row">
+        <div id="prompt-controls" class="panel-group">
+          <button
+            id="play-btn"
+            type="button"
+            class="play-btn"
+            title="Play / Pause auto-scroll (Space)"
+            aria-label="Play or pause auto-scroll"
+          >
+            <span id="play-icon" aria-hidden="true">▶</span>
+          </button>
+          <button id="reset-btn" type="button" class="ctrl-btn" title="Back to top &amp; reset timer" aria-label="Reset">↺</button>
+
+          <div class="controls-group slide-stepper" title="Previous / Next slide notes">
+            <button id="prev-section-btn" type="button" class="ctrl-btn" aria-label="Previous slide">−</button>
+            <span id="slide-indicator" class="metric-chip slide-chip">Slide 1</span>
+            <button id="next-section-btn" type="button" class="ctrl-btn" aria-label="Next slide">+</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <button id="mode-toggle-btn" type="button" class="pill-btn" title="Edit Speaker Notes">Edit</button>
+          <button id="close-btn" type="button" class="icon-btn danger-hover" title="Close GhostPrompter" aria-label="Close">
+            <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true">
+              <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Speed, Font Size, Timer -->
+      <div class="panel-row">
+        <div class="controls-group" title="Reading speed (Words Per Minute)">
+          <button id="speed-down-btn" type="button" class="ctrl-btn" aria-label="Decrease speed">−</button>
+          <span id="wpm-display" class="metric-chip">145</span>
+          <button id="speed-up-btn" type="button" class="ctrl-btn" aria-label="Increase speed">+</button>
+        </div>
+
+        <div class="controls-group">
+          <button id="font-down-btn" type="button" class="ctrl-btn" title="Smaller text">A−</button>
+          <button id="font-up-btn" type="button" class="ctrl-btn" title="Larger text">A+</button>
+        </div>
+
+        <div class="controls-group timer-group" title="Elapsed / Estimated duration">
+          <span id="timer-display" class="timer-display">00:00</span>
+          <span id="est-display" class="est-display">/ 00:00</span>
+        </div>
+      </div>
+
+      <!-- Row 3: Stealth (H), Click-Through, 4-Piece Dock Block & Snap Top -->
+      <div class="panel-row">
+        <div class="panel-group">
+          <button
+            id="stealth-btn"
+            type="button"
+            class="status-pill stealth-on"
+            title="H = Hidden from Zoom, Teams, Meet &amp; recordings. Click to toggle."
+            aria-label="Toggle screen share capture protection"
+          >
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="stealth-label">H</span>
+          </button>
+
+          <button
+            id="clickthrough-btn"
+            type="button"
+            class="ctrl-btn ghost-btn"
+            title="Click-Through Mode: mouse clicks pass straight to slides underneath"
+          >
+            Pass
+          </button>
+
+          <button id="snap-webcam-btn" type="button" class="ctrl-btn" title="Snap to top-center under webcam">
+            ◎ Top
+          </button>
+        </div>
+
+        <!-- 4-piece rectangular edge-dock block -->
+        <div class="dock-pad" role="group" aria-label="Hide behind screen edge">
+          <button type="button" class="dock-pad-btn dock-pad-left" data-dock="left" title="Hide behind Left edge" aria-label="Hide behind left edge">‹</button>
+          <button type="button" class="dock-pad-btn dock-pad-top" data-dock="top" title="Hide behind Top edge" aria-label="Hide behind top edge">⌃</button>
+          <button type="button" class="dock-pad-btn dock-pad-bottom" data-dock="bottom" title="Hide behind Bottom edge" aria-label="Hide behind bottom edge">⌄</button>
+          <button type="button" class="dock-pad-btn dock-pad-right" data-dock="right" title="Hide behind Right edge" aria-label="Hide behind right edge">›</button>
+        </div>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <!-- Appearance Controls -->
+      <label class="setting-row">
+        <span>Text Color</span>
+        <select id="textstyle-select" class="script-select" style="max-width: 100%; width: 100%;">
+          <option value="subtitle">White Text (dark &amp; light slides)</option>
+          <option value="amber">Warm Text</option>
+          <option value="dark-ink">Dark Text (light slides)</option>
+        </select>
+      </label>
+
+      <label class="setting-row">
+        <span>Backdrop Tint (No Blur) <strong id="opacity-val">0% (Clear)</strong></span>
+        <input id="opacity-slider" type="range" min="0" max="0.92" step="0.02" value="0" />
+      </label>
+
+      <label class="setting-row">
+        <span>Line Spacing <strong id="lineheight-val">1.55</strong></span>
+        <input id="lineheight-slider" type="range" min="1.2" max="2.1" step="0.05" value="1.55" />
+      </label>
+
+      <div class="panel-toggles">
+        <label class="toggle-row">
+          <span>Eye-Line Markers</span>
+          <input id="eyeline-toggle" type="checkbox" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Mirror Text</span>
+          <input id="mirror-toggle" type="checkbox" />
+        </label>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <!-- Displays & HDMI/USB-C -->
+      <div class="panel-subtitle">Displays &amp; Projector</div>
+      <div id="display-list" class="display-list"></div>
+      <div class="hdmi-note">
+        <strong>Zoom / Teams:</strong> Hidden automatically when <strong>H</strong> is green.<br />
+        <strong>HDMI / USB-C:</strong> Use <em>Extended Display</em> and select your laptop display above.
+      </div>
+
+      <!-- Global Shortcuts -->
+      <div class="shortcuts-box">
+        <div class="shortcuts-title">Global Shortcuts</div>
+        <div class="shortcut-item"><kbd id="sc-play">⌘⇧Space</kbd><span>Play / Pause</span></div>
+        <div class="shortcut-item"><kbd id="sc-hide">⌘⇧H</kbd><span>Hide / Unhide edge</span></div>
+        <div class="shortcut-item"><kbd id="sc-ghost">⌘⇧G</kbd><span>Click-Through</span></div>
+        <div class="shortcut-item"><kbd id="sc-speed">⌘⇧↑ / ↓</kbd><span>Speed + / −</span></div>
+        <div class="shortcut-item"><kbd id="sc-slides">⌘⇧[ / ]</kbd><span>Prev / Next slide</span></div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area (100% clear height!) -->
+    <main class="main-area">
+      <!-- PROMPT MODE -->
+      <section id="prompt-view" class="prompt-view" aria-label="Teleprompter reader">
+        <div id="eye-line" class="eye-line" aria-hidden="true">
+          <span class="eye-marker left">▸</span>
+          <span class="eye-marker right">◂</span>
+        </div>
+        <div id="prompter-scroll" class="prompter-scroll" tabindex="0">
+          <div id="prompter-content" class="prompter-content"></div>
+        </div>
+      </section>
+
+      <!-- EDITOR MODE -->
+      <section id="editor-view" class="editor-view" hidden aria-label="Speaker notes editor">
+        <div class="editor-toolbar">
+          <select id="script-select" class="script-select" aria-label="Select presentation script"></select>
+          <button id="new-script-btn" type="button" class="mini-btn" title="New script">+ New</button>
+          <button id="delete-script-btn" type="button" class="mini-btn" title="Delete current script">Delete</button>
+          <span class="spacer"></span>
+          <button id="import-btn" type="button" class="mini-btn" title="Import .md or .txt file">Import</button>
+          <button id="export-btn" type="button" class="mini-btn" title="Export notes to file">Export</button>
+        </div>
+
+        <div class="editor-meta-row">
+          <input
+            id="script-title-input"
+            type="text"
+            class="script-title-input"
+            placeholder="Presentation title..."
+            aria-label="Presentation title"
+          />
+          <div class="cue-inserters">
+            <button type="button" class="cue-insert-btn" data-insert="\n\n## Slide \n">+ Slide</button>
+          </div>
+        </div>
+
+        <textarea
+          id="notes-textarea"
+          class="notes-textarea"
+          spellcheck="true"
+          placeholder="Paste or type your detailed speaker notes here...&#10;&#10;Use ## Slide 1, ## Slide 2 to create jumpable slide sections."
+        ></textarea>
+
+        <div class="editor-footer">
+          <span id="editor-stats">0 words • Est. 00:00</span>
+          <button id="start-presenting-btn" type="button" class="primary-btn">Done &amp; Prompt</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Hairline scroll progress indicator along bottom edge -->
+    <div class="progress-track" aria-hidden="true">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
