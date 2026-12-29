@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15
             script: build:mac
             artifact_name: GhostPrompter-macOS
           - os: windows-latest
@@ -38,9 +38,16 @@ jobs:
         run: npm test
 
       - name: Build unsigned $0 installers
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run ${{ matrix.script }}
+        run: |
+          set -o pipefail
+          if ! npm run ${{ matrix.script }} 2>&1 | tee build.log; then
+            ERR=$(tail -n 25 build.log | tr '\n' ' ')
+            echo "::error::Build failed: $ERR"
+            exit 1
+          fi
 
       - name: Upload built installers
         uses: actions/upload-artifact@v4
@@ -84,9 +91,9 @@ jobs:
           else
             gh release create "$TAG" release-assets/* \
               --title "GhostPrompter $TAG" \
-              --notes "Free ($0), capture-invisible floating teleprompter for macOS (Apple Silicon & Intel) and Windows.
+              --notes "Free (\$0), capture-invisible floating teleprompter for macOS (Apple Silicon & Intel) and Windows.
 
-          ### First-Launch Note (Unsigned $0 Build)
+          ### First-Launch Note (Unsigned \$0 Build)
           - **macOS:** Right-click \`GhostPrompter.app\` -> **Open** -> **Open** (or run \`xattr -cr /Applications/GhostPrompter.app\` once).
           - **Windows:** Click **More info** -> **Run anyway** if Windows SmartScreen prompts."
           fi

@@ -8,13 +8,13 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "build:mac": "electron-builder --mac --config.mac.identity=null",
-    "build:win": "electron-builder --win --config.win.signAndEditExecutable=false",
-    "build:all": "electron-builder -mw --config.mac.identity=null --config.win.signAndEditExecutable=false"
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "build:all": "electron-builder -mw"
   },
   "devDependencies": {
     "electron": "^34.3.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^26.0.12"
   },
   "build": {
     "appId": "com.ghostprompter.app",
